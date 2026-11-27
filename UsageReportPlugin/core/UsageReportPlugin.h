@@ -31,6 +31,8 @@ public:
 
     // 显示器电源状态变化回调（0=关，1=开，2=变暗）
     void OnDisplayStateChanged(unsigned long state);
+    // 睡眠恢复回调：立即重连插件长连接
+    void OnSystemResume();
 
 private:
     UsageReportPlugin() = default;
@@ -44,6 +46,7 @@ private:
     bool GenerateReport();
 
     void RegisterDisplayNotification();
+    void RegisterSuspendResumeNotification();
     void AppendDisplayEvent(const wchar_t* state);
 
     std::wstring ResolveConfigDir() const;
@@ -53,6 +56,9 @@ private:
     std::wstring m_configDir;
 
     void* m_hDisplayNotify = nullptr;
+    void* m_hSuspendNotify = nullptr;
     std::mutex m_logMutex;
     int m_lastDisplayState = -1;
+    // 一次唤醒可能先后收到多个电源事件，用时间戳去重，避免重复发送首包
+    std::atomic<unsigned long long> m_lastResumeTick{ 0 };
 };

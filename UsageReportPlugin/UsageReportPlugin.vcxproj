@@ -61,8 +61,8 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies Condition="'$(Platform)'=='x64'">$(ProjectDir)third_party\webview2\sdk\build\native\x64\WebView2LoaderStatic.lib;ole32.lib;oleaut32.lib;user32.lib;gdi32.lib;advapi32.lib;shlwapi.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalDependencies Condition="'$(Platform)'=='Win32'">$(ProjectDir)third_party\webview2\sdk\build\native\x86\WebView2LoaderStatic.lib;ole32.lib;oleaut32.lib;user32.lib;gdi32.lib;advapi32.lib;shlwapi.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(Platform)'=='x64'">$(ProjectDir)third_party\webview2\sdk\build\native\x64\WebView2LoaderStatic.lib;ole32.lib;oleaut32.lib;user32.lib;gdi32.lib;advapi32.lib;shlwapi.lib;version.lib;winhttp.lib;winmm.lib;crypt32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(Platform)'=='Win32'">$(ProjectDir)third_party\webview2\sdk\build\native\x86\WebView2LoaderStatic.lib;ole32.lib;oleaut32.lib;user32.lib;gdi32.lib;advapi32.lib;shlwapi.lib;version.lib;winhttp.lib;winmm.lib;crypt32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
@@ -84,16 +84,18 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClInclude Include="core\HeartbeatManager.h" />
+    <ClInclude Include="core\NotificationToast.h" />
     <ClInclude Include="core\PluginInterface.h" />
     <ClInclude Include="core\UsageReportPlugin.h" />
     <ClInclude Include="core\UsageReportPopup.h" />
+    <ClInclude Include="core\WebSocketPushManager.h" />
     <ClInclude Include="resource.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="core\HeartbeatManager.cpp" />
+    <ClCompile Include="core\NotificationToast.cpp" />
     <ClCompile Include="core\UsageReportPlugin.cpp" />
     <ClCompile Include="core\UsageReportPopup.cpp" />
+    <ClCompile Include="core\WebSocketPushManager.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="UsageReportPlugin.rc" />

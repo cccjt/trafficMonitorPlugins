@@ -1,6 +1,7 @@
 #include <Windows.h>
 #include <WebView2.h>
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -14,6 +15,7 @@ namespace
 {
 const UINT kMsgNavigate = WM_APP + 2;
 const UINT kMsgFailed = WM_APP + 3;
+const UINT kMsgExecuteScript = WM_APP + 4;
 
 const int kBaseWidth = 1000;
 const int kBaseHeight = 760;
@@ -115,6 +117,15 @@ private:
     UsageReportPopup* m_owner;
 };
 
+class ExecuteScriptHandler : public ComCallback<ICoreWebView2ExecuteScriptCompletedHandler>
+{
+public:
+    HRESULT STDMETHODCALLTYPE Invoke(HRESULT /*errorCode*/, LPCWSTR /*resultObjectAsJson*/) override
+    {
+        return S_OK;
+    }
+};
+
 int SystemDpi()
 {
     HDC dc = ::GetDC(nullptr);
@@ -187,6 +198,34 @@ void UsageReportPopup::RequestShow()
     HWND hwnd = m_hWnd.load();
     if (hwnd == nullptr) return;
     ::PostMessageW(hwnd, kMessageShow, 0, 0);
+}
+
+void UsageReportPopup::ExecuteScript(const std::wstring& script)
+{
+    HWND hwnd = m_hWnd.load();
+    if (hwnd == nullptr) return;
+
+    DWORD threadId = ::GetWindowThreadProcessId(hwnd, nullptr);
+    if (::GetCurrentThreadId() == threadId)
+    {
+        ExecuteScriptOnUi(script);
+        return;
+    }
+
+    std::wstring* payload = new std::wstring(script);
+    if (!::PostMessageW(hwnd, kMsgExecuteScript, 0, reinterpret_cast<LPARAM>(payload)))
+    {
+        delete payload;
+    }
+}
+
+void UsageReportPopup::ExecuteScriptOnUi(const std::wstring& script)
+{
+    if (!m_webViewReady || m_webView == nullptr) return;
+
+    ExecuteScriptHandler* handler = new ExecuteScriptHandler();
+    m_webView->ExecuteScript(script.c_str(), handler);
+    handler->Release();
 }
 
 void UsageReportPopup::ThreadMain()
@@ -338,6 +377,13 @@ LRESULT UsageReportPopup::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPAR
             L"可能原因：事件日志不可读、PowerShell 不可用，或插件配置目录不可写。",
             L"使用时长报告", MB_ICONERROR | MB_OK);
         return 0;
+
+    case kMsgExecuteScript:
+    {
+        std::unique_ptr<std::wstring> script(reinterpret_cast<std::wstring*>(lParam));
+        if (script != nullptr) ExecuteScriptOnUi(*script);
+        return 0;
+    }
 
     default:
         break;

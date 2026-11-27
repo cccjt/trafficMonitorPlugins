@@ -45,7 +45,14 @@ body {
   .page { padding: 14px 14px 18px; }
 }
 
-header.masthead { border-bottom: 2px solid var(--ink); padding-bottom: 10px; margin-bottom: 18px; position: relative; padding-right: 104px; }
+header.masthead { border-bottom: 2px solid var(--ink); padding-bottom: 10px; margin-bottom: 18px; position: relative; padding-right: 120px; }
+
+.hd-tools { position: absolute; right: 0; top: 2px; display: flex; align-items: center; gap: 8px; }
+
+@media (max-width: 720px) {
+  header.masthead { padding-right: 0; }
+  .hd-tools { position: static; margin-top: 12px; }
+}
 
 .eyebrow {
   font-family: var(--mono);
@@ -249,7 +256,6 @@ footer .sources .src-url {
 
 /* 心跳设置 */
 .hb-toggle {
-  position: absolute; right: 0; top: 2px;
   display: inline-flex; align-items: center; gap: 5px;
   padding: 5px 10px; border: 1px solid var(--rule); border-radius: 4px;
   background: var(--bg2); color: var(--muted);
@@ -273,24 +279,42 @@ footer .sources .src-url {
 }
 .hb-head b { font-size: 0.95rem; }
 .hb-body { padding: 14px 16px 4px; overflow-y: auto; }
-.hb-field { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; margin-bottom: 12px; }
-.hb-field.block { grid-template-columns: 1fr; align-items: start; gap: 6px; }
-.hb-field > span { font-size: 0.82rem; color: var(--muted); }
-.hb-field input[type="url"], .hb-field input[type="number"], .hb-field select, .hb-field textarea {
-  width: 100%; border: 1px solid var(--rule); border-radius: 4px; background: var(--bg);
-  color: var(--ink); font-family: var(--body); font-size: 0.84rem; padding: 6px 8px;
+.hb-field {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 10px; row-gap: 4px;
+  align-items: start; margin-bottom: 12px;
 }
-.hb-field textarea { resize: vertical; min-height: 64px; font-family: var(--mono); font-size: 0.78rem; }
-.hb-field input:focus, .hb-field select:focus, .hb-field textarea:focus { outline: none; border-color: var(--accent); }
-.hb-switch { display: flex; align-items: center; gap: 8px; }
-.hb-switch input { width: 16px; height: 16px; accent-color: var(--accent); }
-.hb-switch span { font-size: 0.8rem; color: var(--muted); }
+.hb-field.block { grid-template-columns: minmax(0, 1fr); }
+.hb-label { font-size: 0.82rem; color: var(--muted); line-height: 32px; }
+.hb-field.block .hb-label { line-height: 1.6; }
+.hb-control { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.hb-control input:not([type="checkbox"]), .hb-control select, .hb-control textarea {
+  box-sizing: border-box; width: 100%; height: 32px; padding: 6px 8px;
+  border: 1px solid var(--rule); border-radius: 4px; background: var(--bg);
+  color: var(--ink); font-family: var(--body); font-size: 0.84rem; line-height: 1.2;
+}
+.hb-control textarea {
+  height: auto; min-height: 76px; resize: vertical;
+  font-family: var(--mono); font-size: 0.78rem; line-height: 1.5;
+}
+.hb-control input:focus, .hb-control select:focus, .hb-control textarea:focus {
+  outline: none; border-color: var(--accent);
+}
+.hb-desc { margin: 0; font-size: 0.75rem; line-height: 1.45; color: var(--muted); }
+.hb-switch { display: flex; align-items: center; min-height: 32px; }
+.hb-switch input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .hb-error { min-height: 18px; color: var(--accent2); font-size: 0.78rem; }
+.hb-status.bad { color: var(--accent2); }
 .hb-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 12px 16px; border-top: 1px solid var(--rule);
 }
 .hb-status { font-size: 0.78rem; color: var(--accent); }
+.hb-actions { display: flex; align-items: center; gap: 8px; }
+.hb-test {
+  border: 1px solid var(--rule); background: var(--bg2); color: var(--ink);
+  border-radius: 4px; padding: 7px 18px; font-family: var(--body); font-size: 0.84rem; cursor: pointer;
+}
+.hb-test:hover { border-color: var(--accent); color: var(--accent); }
 .hb-save {
   border: 1px solid var(--accent); background: var(--accent); color: #fff;
   border-radius: 4px; padding: 7px 18px; font-family: var(--body); font-size: 0.84rem; cursor: pointer;
@@ -304,15 +328,15 @@ footer .sources .src-url {
 <header class="masthead">
   <div class="eyebrow">电源 + 锁屏事件审计 · CCC-HOME</div>
   <h1>电脑使用时长分析</h1>
-  <button type="button" class="hb-toggle" id="hb-open" title="心跳设置" aria-label="心跳设置">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-      <path d="M4 7h16M4 12h16M4 17h16"></path>
-      <circle cx="9" cy="7" r="1.7" fill="currentColor" stroke="none"></circle>
-      <circle cx="15" cy="12" r="1.7" fill="currentColor" stroke="none"></circle>
-      <circle cx="7" cy="17" r="1.7" fill="currentColor" stroke="none"></circle>
-    </svg>
-    <span>心跳设置</span>
-  </button>
+  <div class="hd-tools">
+    <button type="button" class="hb-toggle" id="push-open" title="连接设置" aria-label="连接设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 4.5"></path>
+        <path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L12.5 19.5"></path>
+      </svg>
+      <span>连接设置</span>
+    </button>
+  </div>
 </header>
 
 <div class="kpi-grid">
@@ -384,56 +408,49 @@ footer .sources .src-url {
   </div>
 </div>
 
-<div class="hb-modal" id="hb-modal" aria-hidden="true">
-  <div class="hb-backdrop" data-hb-close="1"></div>
-  <div class="hb-panel" role="dialog" aria-modal="true" aria-labelledby="hb-title">
+<div class="hb-modal" id="push-modal" aria-hidden="true">
+  <div class="hb-backdrop" data-push-close="1"></div>
+  <div class="hb-panel" role="dialog" aria-modal="true" aria-labelledby="push-title">
     <div class="hb-head">
-      <b id="hb-title">心跳设置</b>
-      <button type="button" class="cal-close" id="hb-close" aria-label="关闭">×</button>
+      <b id="push-title">连接设置</b>
+      <button type="button" class="cal-close" id="push-close" aria-label="关闭">×</button>
     </div>
     <div class="hb-body">
       <div class="hb-field">
-        <span>开启心跳</span>
-        <div class="hb-switch">
-          <input type="checkbox" id="hb-enabled">
-          <span>开启后按间隔在后台发送请求</span>
+        <label class="hb-label" for="push-enabled">开启连接</label>
+        <div class="hb-control">
+          <div class="hb-switch"><input type="checkbox" id="push-enabled"></div>
+          <p class="hb-desc">保持 WebSocket 长连接：接收右下角通知，同时向服务端上报设备在线/关机状态</p>
         </div>
       </div>
       <div class="hb-field">
-        <span>请求方式</span>
-        <select id="hb-method">
-          <option value="GET">GET</option>
-          <option value="POST">POST</option>
-          <option value="PUT">PUT</option>
-          <option value="PATCH">PATCH</option>
-          <option value="DELETE">DELETE</option>
-        </select>
+        <label class="hb-label" for="push-url">服务地址</label>
+        <div class="hb-control">
+          <input type="text" id="push-url" placeholder="wss://api.ycwlsoft.com/api/plugin/ws" spellcheck="false" maxlength="512">
+          <p class="hb-desc">默认 wss://api.ycwlsoft.com/api/plugin/ws；走现有 443，不需要额外开端口</p>
+        </div>
       </div>
       <div class="hb-field">
-        <span>请求地址</span>
-        <input type="url" id="hb-url" placeholder="https://example.com/heartbeat" spellcheck="false">
+        <label class="hb-label" for="push-token">插件令牌</label>
+        <div class="hb-control">
+          <input type="password" id="push-token" placeholder="后台用户列表 → Token 生成的账号令牌" maxlength="256">
+          <p class="hb-desc">令牌决定接收哪个账号的消息；在后台用户列表点“Token”生成并复制</p>
+        </div>
       </div>
       <div class="hb-field">
-        <span>间隔（分钟）</span>
-        <input type="number" id="hb-interval" min="1" max="1440" step="1" value="5">
+        <label class="hb-label" for="push-device">设备名</label>
+        <div class="hb-control">
+          <input type="text" id="push-device" placeholder="留空使用 Windows 计算机名" spellcheck="false" maxlength="191">
+          <p class="hb-desc">用于后台设备在线列表和开机关机统计</p>
+        </div>
       </div>
-      <div class="hb-field">
-        <span>设备名（默认计算机名，可修改）</span>
-        <input type="text" id="hb-device" placeholder="默认取 Windows 计算机名" spellcheck="false" maxlength="191">
-      </div>
-      <div class="hb-field block">
-        <span>请求头（设备名与间隔由插件自动添加，这里只填令牌）</span>
-        <textarea id="hb-headers" rows="3" placeholder="X-YCWL-Token: 后台设置的令牌" spellcheck="false"></textarea>
-      </div>
-      <div class="hb-field block">
-        <span>请求体（留空即可）</span>
-        <textarea id="hb-body" rows="4" placeholder="留空即可（当前协议不使用请求体）" spellcheck="false"></textarea>
-      </div>
-      <div class="hb-error" id="hb-error"></div>
+      <div class="hb-error" id="push-error"></div>
     </div>
     <div class="hb-foot">
-      <span class="hb-status" id="hb-status"></span>
-      <button type="button" class="hb-save" id="hb-save">保存</button>
+      <span class="hb-status" id="push-status">未开启</span>
+      <div class="hb-actions">
+        <button type="button" class="hb-save" id="push-save">保存</button>
+      </div>
     </div>
   </div>
 </div>
@@ -465,9 +482,13 @@ footer .sources .src-url {
     return btoa(binary);
   }
 
-  function parseConfig(text) {
-    var config = { enabled: false, method: 'POST', interval: 5, url: '', device: '', headers: '', body: '' };
-    if (!text) return config;
+  function parsePushConfig(text) {
+    var result = {
+      enabled: false,
+      url: 'wss://api.ycwlsoft.com/api/plugin/ws',
+      token: '', device: ''
+    };
+    if (!text) return result;
 
     var lines = text.split('\n');
     for (var i = 0; i < lines.length; i++) {
@@ -478,95 +499,120 @@ footer .sources .src-url {
       var key = line.slice(0, separator).toLowerCase();
       var value = line.slice(separator + 1);
       if (key === 'enabled') {
-        config.enabled = value === '1' || value.toLowerCase() === 'true';
-      } else if (key === 'method') {
-        config.method = value.toUpperCase();
-      } else if (key === 'interval') {
-        var interval = parseInt(value, 10);
-        config.interval = isNaN(interval) ? 5 : Math.max(1, Math.min(1440, interval));
+        result.enabled = value === '1' || value.toLowerCase() === 'true';
       } else if (key === 'url') {
-        config.url = value;
+        result.url = b64decode(value);
+      } else if (key === 'token') {
+        result.token = b64decode(value);
       } else if (key === 'device') {
-        config.device = b64decode(value);
-      } else if (key === 'headers') {
-        config.headers = b64decode(value);
-      } else if (key === 'body') {
-        config.body = b64decode(value);
+        result.device = b64decode(value);
       }
     }
-    return config;
+    return result;
   }
 
-  var config = parseConfig(b64decode(window.__heartbeatConfigB64 || ''));
+  var pushConfig = parsePushConfig(b64decode(window.__pushConfigB64 || ''));
+  var pushStatusTimer = null;
 
-  function fillForm() {
-    el('hb-enabled').checked = config.enabled;
-    el('hb-method').value = config.method;
-    el('hb-url').value = config.url;
-    el('hb-interval').value = config.interval;
-    el('hb-device').value = config.device;
-    el('hb-headers').value = config.headers;
-    el('hb-body').value = config.body;
+  function setPushStatus(text, bad) {
+    var node = el('push-status');
+    if (!node) return;
+    node.textContent = text;
+    node.className = 'hb-status' + (bad ? ' bad' : '');
   }
 
-  function openModal() {
-    fillForm();
-    el('hb-error').textContent = bridge ? '' : '当前不在插件弹窗中，设置无法保存';
-    el('hb-status').textContent = '';
-    el('hb-modal').classList.add('open');
-    el('hb-modal').setAttribute('aria-hidden', 'false');
+  window.__onPushStatus = function (statusB64) {
+    var text = b64decode(statusB64 || '');
+    if (!text) return;
+    setPushStatus(text, /失败|断开|错误|拒绝|超时|不完整|无法/.test(text));
+  };
+
+  function fillPushForm() {
+    el('push-enabled').checked = pushConfig.enabled;
+    el('push-url').value = pushConfig.url;
+    el('push-token').value = pushConfig.token;
+    el('push-device').value = pushConfig.device;
   }
 
-  function closeModal() {
-    el('hb-modal').classList.remove('open');
-    el('hb-modal').setAttribute('aria-hidden', 'true');
+  function requestPushStatus() {
+    if (bridge) bridge.postMessage('push-status');
   }
 
-  function save() {
-    var enabled = el('hb-enabled').checked;
-    var method = el('hb-method').value;
-    var url = el('hb-url').value.trim();
-    var interval = parseInt(el('hb-interval').value, 10);
-    var device = el('hb-device').value.trim();
-    var headers = el('hb-headers').value;
-    var body = el('hb-body').value;
+  function openPushModal() {
+    fillPushForm();
+    el('push-error').textContent = bridge ? '' : '当前不在插件弹窗中，设置无法保存';
+    el('push-modal').classList.add('open');
+    el('push-modal').setAttribute('aria-hidden', 'false');
+    requestPushStatus();
+    if (pushStatusTimer) clearInterval(pushStatusTimer);
+    pushStatusTimer = setInterval(requestPushStatus, 2000);
+  }
 
-    if (enabled && !url) { el('hb-error').textContent = '请填写请求地址'; return; }
-    if (enabled && !/^https?:\/\//i.test(url)) {
-      el('hb-error').textContent = '请求地址必须以 http:// 或 https:// 开头';
-      return;
+  function closePushModal() {
+    el('push-modal').classList.remove('open');
+    el('push-modal').setAttribute('aria-hidden', 'true');
+    if (pushStatusTimer) {
+      clearInterval(pushStatusTimer);
+      pushStatusTimer = null;
     }
-    if (isNaN(interval) || interval < 1) { el('hb-error').textContent = '间隔时间至少为 1 分钟'; return; }
-    if (!bridge) { el('hb-error').textContent = '当前不在插件弹窗中，设置无法保存'; return; }
-
-    var text = 'enabled=' + (enabled ? '1' : '0')
-      + '\nmethod=' + method
-      + '\ninterval=' + interval
-      + '\nurl=' + url
-      + '\ndevice=' + b64encode(device)
-      + '\nheaders=' + b64encode(headers)
-      + '\nbody=' + b64encode(body);
-
-    bridge.postMessage(text);
-    config = { enabled: enabled, method: method, interval: interval, url: url, device: device, headers: headers, body: body };
-    el('hb-error').textContent = '';
-    el('hb-status').textContent = enabled
-      ? ('已保存，后台每 ' + interval + ' 分钟发送一次')
-      : '已保存，心跳已关闭';
   }
 
-  el('hb-open').addEventListener('click', openModal);
-  el('hb-close').addEventListener('click', closeModal);
-  el('hb-save').addEventListener('click', save);
-  el('hb-modal').addEventListener('click', function (event) {
-    if (event.target && event.target.getAttribute('data-hb-close') === '1') closeModal();
+  function collectPushConfig() {
+    var enabled = el('push-enabled').checked;
+    var url = el('push-url').value.trim();
+    var token = el('push-token').value.trim();
+    var device = el('push-device').value.trim();
+
+    if (enabled) {
+      if (!url) return { ok: false, error: '请填写服务地址' };
+      if (!/^wss?:\/\//i.test(url)) return { ok: false, error: '服务地址必须以 ws:// 或 wss:// 开头' };
+      if (!token) return { ok: false, error: '请填写插件令牌' };
+    }
+
+    var text = 'version=1'
+      + '\nenabled=' + (enabled ? '1' : '0')
+      + '\nurl=' + b64encode(url)
+      + '\ntoken=' + b64encode(token)
+      + '\ndevice=' + b64encode(device);
+
+    return {
+      ok: true, enabled: enabled, url: url, token: token,
+      device: device, text: text
+    };
+  }
+
+  function savePush() {
+    var form = collectPushConfig();
+    if (!form.ok) { el('push-error').textContent = form.error; return; }
+    if (!bridge) { el('push-error').textContent = '当前不在插件弹窗中，设置无法保存'; return; }
+
+    bridge.postMessage('push|' + form.text);
+    pushConfig = {
+      enabled: form.enabled, url: form.url, token: form.token,
+      device: form.device
+    };
+    el('push-error').textContent = '';
+    setPushStatus(form.enabled ? '已保存，正在连接…' : '已保存，连接已关闭', false);
+    if (form.enabled) setTimeout(requestPushStatus, 600);
+  }
+
+  el('push-open').addEventListener('click', openPushModal);
+  el('push-close').addEventListener('click', closePushModal);
+  el('push-save').addEventListener('click', savePush);
+  el('push-modal').addEventListener('click', function (event) {
+    if (event.target && event.target.getAttribute('data-push-close') === '1') closePushModal();
   });
   document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && el('hb-modal').classList.contains('open')) closeModal();
+    if (event.key === 'Escape' && el('push-modal').classList.contains('open')) closePushModal();
   });
 
-  fillForm();
+  fillPushForm();
+  var initialPushStatus = b64decode(window.__pushStatusB64 || '');
+  if (initialPushStatus) {
+    setPushStatus(initialPushStatus, /失败|断开|错误|拒绝|超时|不完整|无法/.test(initialPushStatus));
+  }
 })();
+
 </script>
 
 <script src="./_shared/js/echarts.min.js"></script>

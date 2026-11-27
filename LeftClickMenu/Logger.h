@@ -35,5 +35,5 @@ private:
 
     std::wstring m_logDir;      // 日志目录
     std::wstring m_logPath;     // 日志文件完整路径
-    bool m_enabled = true;      // 是否启用日志
+    bool m_enabled = false;     // 是否启用日志(默认关闭,需要排查问题时调用 SetEnabled(true) 临时开启)
 };

@@ -32,6 +32,8 @@ public:
 
     // 线程安全：显示窗口并刷新数据
     void RequestShow();
+    // 线程安全：在报告页面执行一段脚本（用于实时推送 MQTT 状态）
+    void ExecuteScript(const std::wstring& script);
 
 private:
     UsageReportPopup() = default;
@@ -54,6 +56,7 @@ private:
     void SetLoadingVisible(bool visible);
     void ReportLoadFailure();
     std::wstring GetReportDir();
+    void ExecuteScriptOnUi(const std::wstring& script);
 
 public:
     // 仅供 WebView2 回调调用

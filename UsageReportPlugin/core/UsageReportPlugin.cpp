@@ -8,18 +8,23 @@
 #include <cstring>
 
 #include "../resource.h"
-#include "HeartbeatManager.h"
+#include "NotificationToast.h"
 #include "UsageReportPlugin.h"
 #include "UsageReportPopup.h"
+#include "WebSocketPushManager.h"
 
 #pragma comment(lib, "powrprof.lib")
 
 namespace
 {
-const wchar_t* kReportVersion = L"2026-11-07.1";
+const wchar_t* kReportVersion = L"2026-11-27.3";
 const wchar_t* kHtmlName = L"pc-online-time-report.html";
 const wchar_t* kScriptName = L"generate-usage-report.ps1";
 const wchar_t* kDisplayLogName = L"display-events.csv";
+// 报告页用 push|<配置文本> 保存连接设置
+const wchar_t* kPushMessagePrefix = L"push|";
+// 报告页轮询连接状态
+const wchar_t* kPushStatusRequest = L"push-status";
 
 // GUID_CONSOLE_DISPLAY_STATE：显示器电源状态（0=关，1=开，2=变暗）
 const GUID kDisplayStateGuid = { 0x6fe69567, 0x7fcc, 0x4a7f, { 0xa9, 0xa1, 0x9b, 0x3f, 0x0c, 0x0e, 0x4b, 0x5b } };
@@ -156,6 +161,17 @@ ULONG CALLBACK DisplayStateCallback(PVOID context, ULONG type, PVOID setting)
     }
     return 0;
 }
+
+// 睡眠/休眠恢复回调：恢复后立即补发一次心跳，效果等同于软件刚启动
+ULONG CALLBACK SuspendResumeCallback(PVOID context, ULONG type, PVOID setting)
+{
+    if (type == PBT_APMRESUMEAUTOMATIC || type == PBT_APMRESUMESUSPEND
+        || type == PBT_APMRESUMECRITICAL)
+    {
+        UsageReportPlugin::Instance().OnSystemResume();
+    }
+    return 0;
+}
 }
 
 UsageReportPlugin& UsageReportPlugin::Instance()
@@ -166,12 +182,19 @@ UsageReportPlugin& UsageReportPlugin::Instance()
 
 UsageReportPlugin::~UsageReportPlugin()
 {
-    HeartbeatManager::Instance().Shutdown();
+    WebSocketPushManager::Instance().Shutdown();
+    NotificationToast::Instance().Shutdown();
 
     if (m_hDisplayNotify != nullptr)
     {
         ::PowerSettingUnregisterNotification(reinterpret_cast<HPOWERNOTIFY>(m_hDisplayNotify));
         m_hDisplayNotify = nullptr;
+    }
+
+    if (m_hSuspendNotify != nullptr)
+    {
+        ::PowerUnregisterSuspendResumeNotification(reinterpret_cast<HPOWERNOTIFY>(m_hSuspendNotify));
+        m_hSuspendNotify = nullptr;
     }
 }
 
@@ -180,16 +203,32 @@ void UsageReportPlugin::OnInitialize(ITrafficMonitor* pApp)
     m_pApp = pApp;
     m_configDir = ResolveConfigDir();
     RegisterDisplayNotification();
+    RegisterSuspendResumeNotification();
 
-    HeartbeatManager::Instance().Initialize(JoinPath(ReportDir(), L"heartbeat.cfg"));
+    // 右下角提示框需要先于长连接线程启动，避免首批消息被丢弃
+    NotificationToast::Instance().Initialize();
+    WebSocketPushManager::Instance().Initialize(JoinPath(ReportDir(), L"push.cfg"));
 
     // 弹窗常驻一个隐藏窗口，左键菜单脚本通过窗口消息唤起
     UsageReportPopup::Instance().Initialize(
         [this]() { return ReportDir(); },
         kHtmlName,
         [this]() { return GenerateReport(); },
-        []() { return HeartbeatManager::Instance().BuildInitScript(); },
-        [](const std::wstring& text) { HeartbeatManager::Instance().ApplyConfigText(text); });
+        []() { return WebSocketPushManager::Instance().BuildInitScript(); },
+        [](const std::wstring& text)
+        {
+            std::wstring pushPrefix = kPushMessagePrefix;
+            if (text == kPushStatusRequest)
+            {
+                // 设置页轮询连接状态，插件用脚本把最新状态推回页面
+                UsageReportPopup::Instance().ExecuteScript(
+                    WebSocketPushManager::Instance().BuildStatusScript());
+            }
+            else if (text.compare(0, pushPrefix.size(), pushPrefix) == 0)
+            {
+                WebSocketPushManager::Instance().ApplyConfigText(text.substr(pushPrefix.size()));
+            }
+        });
 }
 
 void UsageReportPlugin::RegisterDisplayNotification()
@@ -207,6 +246,34 @@ void UsageReportPlugin::RegisterDisplayNotification()
     {
         m_hDisplayNotify = handle;
     }
+}
+
+void UsageReportPlugin::RegisterSuspendResumeNotification()
+{
+    if (m_hSuspendNotify != nullptr) return;
+
+    static DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS params;
+    params.Callback = &SuspendResumeCallback;
+    params.Context = nullptr;
+
+    HPOWERNOTIFY handle = nullptr;
+    if (::PowerRegisterSuspendResumeNotification(DEVICE_NOTIFY_CALLBACK,
+            reinterpret_cast<HANDLE>(&params), &handle) == ERROR_SUCCESS)
+    {
+        m_hSuspendNotify = handle;
+    }
+}
+
+void UsageReportPlugin::OnSystemResume()
+{
+    // Windows 可能在一次唤醒中先后抛出多个恢复事件，10 秒内只处理第一次
+    const unsigned long long now = ::GetTickCount64();
+    unsigned long long last = m_lastResumeTick.load();
+    if (last != 0 && now - last < 10000) return;
+    if (!m_lastResumeTick.compare_exchange_strong(last, now)) return;
+
+    // 睡眠恢复后长连接可能已断开，立即重连一次
+    WebSocketPushManager::Instance().Reconnect();
 }
 
 void UsageReportPlugin::OnDisplayStateChanged(unsigned long state)
@@ -268,7 +335,7 @@ void UsageReportPlugin::OnExtenedInfo(ExtendedInfoIndex index, const wchar_t* da
     if (index == EI_CONFIG_DIR && data != nullptr && data[0] != L'\0')
     {
         m_configDir = data;
-        HeartbeatManager::Instance().Initialize(JoinPath(ReportDir(), L"heartbeat.cfg"));
+        WebSocketPushManager::Instance().Initialize(JoinPath(ReportDir(), L"push.cfg"));
     }
 }
 
@@ -280,7 +347,7 @@ const wchar_t* UsageReportPlugin::GetInfo(PluginInfoIndex index)
     case TMI_DESCRIPTION: return L"读取 Windows 电源/锁屏事件，实时统计每日电脑使用时长并生成可交互报告";
     case TMI_AUTHOR:      return L"TrafficMonitor Plugins";
     case TMI_COPYRIGHT:   return L"MIT";
-    case TMI_VERSION:     return L"1.1.0";
+    case TMI_VERSION:     return L"1.3.1";
     case TMI_URL:         return L"";
     }
     return L"";
