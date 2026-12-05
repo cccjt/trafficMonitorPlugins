@@ -17,7 +17,7 @@
 
 namespace
 {
-const wchar_t* kReportVersion = L"2026-11-27.3";
+const wchar_t* kReportVersion = L"2026-11-29.1";
 const wchar_t* kHtmlName = L"pc-online-time-report.html";
 const wchar_t* kScriptName = L"generate-usage-report.ps1";
 const wchar_t* kDisplayLogName = L"display-events.csv";
@@ -347,7 +347,7 @@ const wchar_t* UsageReportPlugin::GetInfo(PluginInfoIndex index)
     case TMI_DESCRIPTION: return L"读取 Windows 电源/锁屏事件，实时统计每日电脑使用时长并生成可交互报告";
     case TMI_AUTHOR:      return L"TrafficMonitor Plugins";
     case TMI_COPYRIGHT:   return L"MIT";
-    case TMI_VERSION:     return L"1.3.1";
+    case TMI_VERSION:     return L"1.3.2";
     case TMI_URL:         return L"";
     }
     return L"";

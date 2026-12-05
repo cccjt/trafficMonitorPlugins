@@ -71,6 +71,21 @@ std::wstring ToLower(const std::wstring& text)
     return result;
 }
 
+// 字段名归一化：忽略大小写与 _ - 空格，兼容 msg_title / msgTitle 两种命名
+std::wstring NormalizeKey(const std::wstring& key)
+{
+    std::wstring lower = ToLower(key);
+    std::wstring result;
+    result.reserve(lower.size());
+    for (size_t i = 0; i < lower.size(); ++i)
+    {
+        wchar_t ch = lower[i];
+        if (ch == L'_' || ch == L'-' || ch == L' ' || ch == L'\t' || ch == L'\r' || ch == L'\n') continue;
+        result += ch;
+    }
+    return result;
+}
+
 bool EnsureParentDirectory(const std::wstring& path)
 {
     size_t pos = path.find_last_of(L"\\/");
@@ -354,17 +369,29 @@ struct ParsedPush
     std::wstring content;
     std::wstring source;
     int level = 1;
+    bool silent = false;
 };
 
-bool ParsePushPayload(const std::wstring& text, ParsedPush& out)
+// 读取一个 JSON 标量（字符串/数字/布尔/null）为文本
+bool ParseJsonScalar(const std::wstring& text, size_t& pos, std::wstring& value)
 {
-    size_t pos = 0;
-    if (!text.empty() && text[0] == 0xFEFF) pos = 1;
+    if (pos >= text.size()) return false;
+    if (text[pos] == L'"') return ParseJsonString(text, pos, value);
+    if (text.compare(pos, 4, L"true") == 0) { pos += 4; value = L"true"; return true; }
+    if (text.compare(pos, 5, L"false") == 0) { pos += 5; value = L"false"; return true; }
+    if (text.compare(pos, 4, L"null") == 0) { pos += 4; value.clear(); return true; }
+    return ParseJsonNumber(text, pos, value);
+}
+
+// 兼容服务端把消息体放在 data / payload / message 等对象里的情况
+bool ParsePushObject(const std::wstring& text, size_t& pos, ParsedPush& out, int depth)
+{
+    if (depth > 4) return false;
     SkipJsonWhitespace(text, pos);
     if (pos >= text.size() || text[pos] != L'{') return false;
     ++pos;
     SkipJsonWhitespace(text, pos);
-    if (pos < text.size() && text[pos] == L'}') return false;
+    if (pos < text.size() && text[pos] == L'}') { ++pos; return true; }
 
     bool hasAny = false;
     while (pos < text.size())
@@ -372,49 +399,103 @@ bool ParsePushPayload(const std::wstring& text, ParsedPush& out)
         SkipJsonWhitespace(text, pos);
         std::wstring key;
         if (!ParseJsonString(text, pos, key)) return false;
-        std::wstring lower = ToLower(key);
+        std::wstring name = NormalizeKey(key);
         SkipJsonWhitespace(text, pos);
         if (pos >= text.size() || text[pos] != L':') return false;
         ++pos;
         SkipJsonWhitespace(text, pos);
         if (pos >= text.size()) return false;
 
-        if (lower == L"level")
+        const bool nested = (name == L"data" || name == L"payload" || name == L"detail"
+            || name == L"notification" || name == L"body" || name == L"msg" || name == L"message");
+        if (text[pos] == L'{')
         {
-            std::wstring value;
-            if (text[pos] == L'"') { if (!ParseJsonString(text, pos, value)) return false; }
-            else if (text[pos] == L'n') { if (!SkipJsonValue(text, pos, 0)) return false; }
-            else { if (!ParseJsonNumber(text, pos, value)) return false; }
-            if (!value.empty()) out.level = _wtoi(value.c_str());
-            hasAny = true;
+            if (nested)
+            {
+                if (!ParsePushObject(text, pos, out, depth + 1)) return false;
+                hasAny = true;
+            }
+            else if (!SkipJsonValue(text, pos, depth))
+            {
+                return false;
+            }
         }
-        else if (lower == L"type" || lower == L"biztype" || lower == L"id"
-            || lower == L"title" || lower == L"content" || lower == L"source")
+        else if (text[pos] == L'[')
         {
-            std::wstring value;
-            if (text[pos] == L'"')
-            {
-                if (!ParseJsonString(text, pos, value)) return false;
-            }
-            else if (text[pos] == L'n' || text[pos] == L't' || text[pos] == L'f')
-            {
-                if (!SkipJsonValue(text, pos, 0)) return false;
-            }
-            else
-            {
-                if (!ParseJsonNumber(text, pos, value)) return false;
-            }
-            if (lower == L"type") out.type = value;
-            else if (lower == L"biztype") out.bizType = value;
-            else if (lower == L"id") out.id = value;
-            else if (lower == L"title") out.title = value;
-            else if (lower == L"content") out.content = value;
-            else if (lower == L"source") out.source = value;
-            hasAny = true;
+            if (!SkipJsonValue(text, pos, depth)) return false;
         }
         else
         {
-            if (!SkipJsonValue(text, pos, 0)) return false;
+            std::wstring value;
+            if (!ParseJsonScalar(text, pos, value)) return false;
+            std::wstring lowered = ToLower(Trim(value));
+
+            if (name == L"type" || name == L"msgtype" || name == L"category"
+                || name == L"kind" || name == L"event")
+            {
+                if (out.type.empty()) out.type = value;
+            }
+            else if (name == L"biztype")
+            {
+                if (out.bizType.empty()) out.bizType = value;
+            }
+            else if (name == L"title" || name == L"msgtitle" || name == L"subject"
+                || name == L"headline" || name == L"name")
+            {
+                if (out.title.empty()) out.title = value;
+            }
+            else if (name == L"content" || name == L"msgcontent" || name == L"text" || name == L"message"
+                || name == L"msg" || name == L"body" || name == L"description" || name == L"desc"
+                || name == L"detail")
+            {
+                if (out.content.empty()) out.content = value;
+            }
+            else if (name == L"source" || name == L"sender" || name == L"from" || name == L"module"
+                || name == L"app")
+            {
+                if (out.source.empty()) out.source = value;
+            }
+            else if (name == L"id" || name == L"msgid" || name == L"messageid" || name == L"uuid"
+                || name == L"key")
+            {
+                if (out.id.empty()) out.id = value;
+            }
+            else if (name == L"level" || name == L"priority" || name == L"severity"
+                || name == L"urgency" || name == L"importance")
+            {
+                if (lowered == L"silent" || lowered == L"mute" || lowered == L"静默" || lowered == L"免打扰")
+                {
+                    out.silent = true;
+                }
+                else if (lowered == L"紧急" || lowered == L"urgent" || lowered == L"high")
+                {
+                    out.level = 2;
+                }
+                else if (lowered == L"振铃" || lowered == L"ring")
+                {
+                    out.level = 3;
+                }
+                else if (!value.empty())
+                {
+                    out.level = _wtoi(value.c_str());
+                }
+            }
+            else if (name == L"silent" || name == L"issilent" || name == L"mute" || name == L"muted"
+                || name == L"quiet" || name == L"nopopup" || name == L"popup" || name == L"notify"
+                || name == L"toast" || name == L"show")
+            {
+                bool isTrue = (lowered == L"true" || lowered == L"1" || lowered == L"yes" || lowered == L"on");
+                bool isFalse = (lowered == L"false" || lowered == L"0" || lowered == L"no" || lowered == L"off");
+                if (name == L"popup" || name == L"notify" || name == L"toast" || name == L"show")
+                {
+                    if (isFalse) out.silent = true;
+                }
+                else if (isTrue)
+                {
+                    out.silent = true;
+                }
+            }
+            hasAny = true;
         }
 
         SkipJsonWhitespace(text, pos);
@@ -424,6 +505,16 @@ bool ParsePushPayload(const std::wstring& text, ParsedPush& out)
         return false;
     }
     return hasAny;
+}
+
+bool ParsePushPayload(const std::wstring& text, ParsedPush& out)
+{
+    size_t pos = 0;
+    if (!text.empty() && text[0] == 0xFEFF) pos = 1;
+    SkipJsonWhitespace(text, pos);
+    if (!ParsePushObject(text, pos, out, 0)) return false;
+    return !(out.type.empty() && out.bizType.empty() && out.id.empty()
+        && out.title.empty() && out.content.empty() && out.source.empty() && !out.silent);
 }
 
 std::wstring LimitText(const std::wstring& text, size_t limit)
@@ -442,12 +533,89 @@ std::wstring NowText()
     return buffer;
 }
 
-std::wstring NormalizeNotifyType(const std::wstring& raw)
+std::wstring NowStamp()
+{
+    SYSTEMTIME st;
+    ::GetLocalTime(&st);
+    wchar_t buffer[64] = { 0 };
+    swprintf_s(buffer, L"%04d-%02d-%02d %02d:%02d:%02d",
+        st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    return buffer;
+}
+
+// 诊断日志：记录收到的原始报文与丢弃原因，超过 256KB 时重建，避免无限增长
+void AppendDebugLog(const std::wstring& configPath, const std::wstring& line)
+{
+    if (configPath.empty()) return;
+
+    static std::mutex logMutex;
+    std::lock_guard<std::mutex> lock(logMutex);
+
+    std::wstring path = configPath;
+    size_t pos = path.find_last_of(L"\\/");
+    if (pos != std::wstring::npos) path = path.substr(0, pos + 1) + L"push-debug.log";
+    else path = L"push-debug.log";
+
+    static bool sizeChecked = false;
+    if (!sizeChecked)
+    {
+        sizeChecked = true;
+        WIN32_FILE_ATTRIBUTE_DATA info = { 0 };
+        if (::GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info)
+            && info.nFileSizeHigh == 0 && info.nFileSizeLow > 256 * 1024)
+        {
+            ::DeleteFileW(path.c_str());
+        }
+    }
+
+    std::wstring text = NowStamp() + L" " + line + L"\r\n";
+    std::string utf8 = WideToUtf8(text);
+    HANDLE file = ::CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    ::WriteFile(file, utf8.data(), static_cast<DWORD>(utf8.size()), &written, nullptr);
+    ::CloseHandle(file);
+}
+
+// 返回提示框使用的类型；静默消息返回空字符串
+std::wstring NormalizeNotifyType(const std::wstring& raw, bool& silent)
 {
     std::wstring type = ToLower(Trim(raw));
     if (type.empty()) return L"system";
-    if (type == L"message" || type == L"alert" || type == L"task" || type == L"system") return type;
-    return std::wstring();
+
+    if (type == L"silent" || type == L"mute" || type == L"quiet" || type == L"dnd"
+        || type.find(L"静默") != std::wstring::npos || type.find(L"免打扰") != std::wstring::npos)
+    {
+        silent = true;
+        return std::wstring();
+    }
+
+    std::wstring compact = NormalizeKey(type);
+    if (compact == L"system" || compact == L"sys" || type.find(L"系统") != std::wstring::npos) return L"system";
+    if (compact == L"alert" || compact == L"alarm" || compact == L"warning" || compact == L"warn"
+        || type.find(L"警告") != std::wstring::npos || type.find(L"告警") != std::wstring::npos) return L"alert";
+    if (compact == L"task" || compact == L"todo" || type.find(L"任务") != std::wstring::npos) return L"task";
+    return L"message";
+}
+
+// 配置里勾选的类型才能弹窗；空列表表示都不弹，all 表示全部允许
+bool TypeEnabled(const std::wstring& types, const std::wstring& type)
+{
+    std::wstring text = ToLower(types);
+    if (Trim(text).empty()) return false;
+
+    size_t pos = 0;
+    while (pos <= text.size())
+    {
+        size_t end = text.find(L',', pos);
+        std::wstring item = Trim(text.substr(pos,
+            (end == std::wstring::npos) ? std::wstring::npos : end - pos));
+        if (item == L"all" || item == type) return true;
+        if (end == std::wstring::npos) break;
+        pos = end + 1;
+    }
+    return false;
 }
 
 struct SeenIds
@@ -470,18 +638,51 @@ struct SeenIds
     }
 };
 
-void DeliverNotification(const std::wstring& payload, SeenIds& seen)
+void DeliverNotification(const std::wstring& payload, SeenIds& seen, const std::wstring& configPath,
+    const std::wstring& enabledTypes)
 {
+    // 心跳应答不写日志，避免冲刷诊断信息
+    if (payload.size() < 64 && payload.find(L"\"pong\"") != std::wstring::npos) return;
+
+    AppendDebugLog(configPath, L"RECV " + LimitText(payload, 2000));
+
     ParsedPush parsed;
-    if (!ParsePushPayload(payload, parsed)) return;
-    std::wstring type = NormalizeNotifyType(parsed.bizType.empty() ? parsed.type : parsed.bizType);
-    if (type.empty()) return;
+    if (!ParsePushPayload(payload, parsed))
+    {
+        AppendDebugLog(configPath, L"DROP 无法解析为消息");
+        return;
+    }
+
+    bool silent = parsed.silent;
+    std::wstring type = NormalizeNotifyType(parsed.bizType.empty() ? parsed.type : parsed.bizType, silent);
+    if (silent || type.empty())
+    {
+        AppendDebugLog(configPath, L"DROP 静默消息类型=" + (parsed.bizType.empty() ? parsed.type : parsed.bizType));
+        return;
+    }
+
+    // 连接设置里未勾选的类型不弹窗
+    if (!TypeEnabled(enabledTypes, type))
+    {
+        AppendDebugLog(configPath, L"DROP 类型未勾选 type=" + type);
+        return;
+    }
+
+    // 只有明确标记静默的消息不弹出；其余（系统/警告/任务/消息）一律弹出
     int level = parsed.level;
-    if (level < 0) level = 0;
+    if (level < 1) level = 1;
     if (level > 3) level = 3;
-    if (level == 0) return;
-    if (Trim(parsed.title).empty() && Trim(parsed.content).empty()) return;
-    if (!seen.Insert(parsed.id)) return;
+
+    if (Trim(parsed.title).empty() && Trim(parsed.content).empty())
+    {
+        AppendDebugLog(configPath, L"DROP 标题与正文均为空");
+        return;
+    }
+    if (!seen.Insert(parsed.id))
+    {
+        AppendDebugLog(configPath, L"DROP 重复消息 id=" + parsed.id);
+        return;
+    }
 
     PushMessage message;
     message.id = parsed.id;
@@ -492,6 +693,7 @@ void DeliverNotification(const std::wstring& payload, SeenIds& seen)
     message.time = NowText();
     message.level = level;
     NotificationToast::Instance().Enqueue(message);
+    AppendDebugLog(configPath, L"SHOW type=" + type + L" title=" + LimitText(parsed.title, 100));
 }
 
 struct WsTarget
@@ -885,7 +1087,7 @@ bool WebSocketPushManager::RunSession(const PushConnectionConfig& config)
             }
             else
             {
-                DeliverNotification(text, seen);
+                DeliverNotification(text, seen, m_configPath, config.types);
             }
         }
         else
@@ -974,6 +1176,7 @@ std::wstring WebSocketPushManager::Serialize(const PushConnectionConfig& config)
     text += L"\nurl=" + EncodeValue(config.url);
     text += L"\ntoken=" + EncodeValue(config.token);
     text += L"\ndevice=" + EncodeValue(config.device);
+    text += L"\ntypes=" + EncodeValue(config.types);
     return text;
 }
 
@@ -982,6 +1185,7 @@ bool WebSocketPushManager::Parse(const std::wstring& text, PushConnectionConfig&
     if (text.empty()) return false;
 
     PushConnectionConfig result;
+    bool hasTypes = false;
     size_t position = 0;
     while (position < text.size())
     {
@@ -1010,10 +1214,17 @@ bool WebSocketPushManager::Parse(const std::wstring& text, PushConnectionConfig&
         {
             result.device = DecodeValue(Trim(value));
         }
+        else if (key == L"types")
+        {
+            result.types = DecodeValue(Trim(value));
+            hasTypes = true;
+        }
     }
 
     if (result.url.empty()) result.url = L"wss://api.ycwlsoft.com/api/plugin/ws";
     if (result.device.empty()) result.device = ComputerName();
+    // 旧配置没有 types 字段时默认弹全部类型
+    if (!hasTypes) result.types = L"system,alert,task,message";
     config = result;
     return true;
 }
@@ -1036,6 +1247,7 @@ void WebSocketPushManager::SetStatus(const std::wstring& status)
     }
     std::wstring line = L"[UsageReport][WS] " + status + L"\n";
     ::OutputDebugStringW(line.c_str());
+    AppendDebugLog(m_configPath, L"STATUS " + status);
 }
 
 std::wstring WebSocketPushManager::EncodeValue(const std::wstring& value)

@@ -12,6 +12,8 @@ struct PushConnectionConfig
     std::wstring url = L"wss://api.ycwlsoft.com/api/plugin/ws";
     std::wstring token;
     std::wstring device;
+    // 允许弹窗的消息类型（逗号分隔：system,alert,task,message）
+    std::wstring types = L"system,alert,task,message";
 };
 
 // TrafficMonitor 插件长连接：同时承担通知推送与设备在线状态。

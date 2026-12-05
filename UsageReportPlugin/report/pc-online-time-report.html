@@ -302,6 +302,12 @@ footer .sources .src-url {
 .hb-desc { margin: 0; font-size: 0.75rem; line-height: 1.45; color: var(--muted); }
 .hb-switch { display: flex; align-items: center; min-height: 32px; }
 .hb-switch input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.hb-types { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; min-height: 32px; }
+.hb-type {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 0.84rem; color: var(--ink); cursor: pointer; user-select: none;
+}
+.hb-type input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
 .hb-error { min-height: 18px; color: var(--accent2); font-size: 0.78rem; }
 .hb-status.bad { color: var(--accent2); }
 .hb-foot {
@@ -444,6 +450,18 @@ footer .sources .src-url {
           <p class="hb-desc">用于后台设备在线列表和开机关机统计</p>
         </div>
       </div>
+      <div class="hb-field">
+        <label class="hb-label">弹窗类型</label>
+        <div class="hb-control">
+          <div class="hb-types">
+            <label class="hb-type"><input type="checkbox" id="push-type-system" checked>系统</label>
+            <label class="hb-type"><input type="checkbox" id="push-type-alert" checked>警告</label>
+            <label class="hb-type"><input type="checkbox" id="push-type-task" checked>任务</label>
+            <label class="hb-type"><input type="checkbox" id="push-type-message" checked>消息</label>
+          </div>
+          <p class="hb-desc">勾选的类型会弹出右下角通知；标记为“静默”的消息始终不弹</p>
+        </div>
+      </div>
       <div class="hb-error" id="push-error"></div>
     </div>
     <div class="hb-foot">
@@ -482,13 +500,28 @@ footer .sources .src-url {
     return btoa(binary);
   }
 
+  var pushTypeKeys = ['system', 'alert', 'task', 'message'];
+
+  function parsePushTypes(value) {
+    var list = String(value || '').split(',');
+    var result = [];
+    for (var i = 0; i < list.length; i++) {
+      var key = list[i].trim().toLowerCase();
+      if (key && pushTypeKeys.indexOf(key) >= 0 && result.indexOf(key) < 0) result.push(key);
+    }
+    return result;
+  }
+
   function parsePushConfig(text) {
     var result = {
       enabled: false,
       url: 'wss://api.ycwlsoft.com/api/plugin/ws',
-      token: '', device: ''
+      token: '', device: '', types: null
     };
-    if (!text) return result;
+    if (!text) {
+      result.types = pushTypeKeys.slice();
+      return result;
+    }
 
     var lines = text.split('\n');
     for (var i = 0; i < lines.length; i++) {
@@ -506,8 +539,12 @@ footer .sources .src-url {
         result.token = b64decode(value);
       } else if (key === 'device') {
         result.device = b64decode(value);
+      } else if (key === 'types') {
+        result.types = parsePushTypes(b64decode(value));
       }
     }
+    // 旧配置没有 types 字段时默认弹全部类型
+    if (!result.types) result.types = pushTypeKeys.slice();
     return result;
   }
 
@@ -532,6 +569,10 @@ footer .sources .src-url {
     el('push-url').value = pushConfig.url;
     el('push-token').value = pushConfig.token;
     el('push-device').value = pushConfig.device;
+    for (var i = 0; i < pushTypeKeys.length; i++) {
+      var box = el('push-type-' + pushTypeKeys[i]);
+      if (box) box.checked = pushConfig.types.indexOf(pushTypeKeys[i]) >= 0;
+    }
   }
 
   function requestPushStatus() {
@@ -562,6 +603,11 @@ footer .sources .src-url {
     var url = el('push-url').value.trim();
     var token = el('push-token').value.trim();
     var device = el('push-device').value.trim();
+    var types = [];
+    for (var i = 0; i < pushTypeKeys.length; i++) {
+      var box = el('push-type-' + pushTypeKeys[i]);
+      if (box && box.checked) types.push(pushTypeKeys[i]);
+    }
 
     if (enabled) {
       if (!url) return { ok: false, error: '请填写服务地址' };
@@ -573,11 +619,12 @@ footer .sources .src-url {
       + '\nenabled=' + (enabled ? '1' : '0')
       + '\nurl=' + b64encode(url)
       + '\ntoken=' + b64encode(token)
-      + '\ndevice=' + b64encode(device);
+      + '\ndevice=' + b64encode(device)
+      + '\ntypes=' + b64encode(types.join(','));
 
     return {
       ok: true, enabled: enabled, url: url, token: token,
-      device: device, text: text
+      device: device, types: types, text: text
     };
   }
 
@@ -589,7 +636,7 @@ footer .sources .src-url {
     bridge.postMessage('push|' + form.text);
     pushConfig = {
       enabled: form.enabled, url: form.url, token: form.token,
-      device: form.device
+      device: form.device, types: form.types
     };
     el('push-error').textContent = '';
     setPushStatus(form.enabled ? '已保存，正在连接…' : '已保存，连接已关闭', false);
