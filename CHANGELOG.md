@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2026-12-05 · 仓库文档与 CI 迁移清理
+
+**类型**：文档
+
+**需求**：配置 GitHub 仓库简介与根 README，补充截图插件说明；工作流已迁移到 `cccjt/deploy`，不得再次提交到本仓库。
+
+**改动**
+
+- 新增根 `README.md`：插件一览、安装、编译与依赖、三个插件的功能/配置/状态说明、配置速查、目录结构。
+- 更新 `ScreenshotPlugin/README.md`：修正解决方案文件名（`HotkeyPlugin.sln`）、补齐 8 个热键节 INI 示例、明确 OCR/二维码/标注未实现、截图翻译依赖 OCR 暂不可用（仅剪贴板翻译可用）、补充版本与依赖。
+- 删除 `.github/workflows/build.yml`：CI 已迁移至私有仓库 `cccjt/deploy`（`.github/workflows/traffic-monitor-plugins.yml`，定时构建并更新 `latest-build` 预发布），本仓库不再保留工作流文件。
+- GitHub 仓库简介更新为：TrafficMonitor 插件合集：截图工具、快捷菜单与热键、使用时长报告。
+
+**验证**：文档中的默认热键、INI 节名、插件版本、依赖与工程配置逐项对照源码核对。
+
 ## 2026-11-29 · UsageReportPlugin 消息推送
 
 **类型**：缺陷修复 + 功能增强
